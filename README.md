@@ -20,7 +20,11 @@ Windows 桌面端 AI 笔试辅助工具。定时截取**主显示器**，由服�
 
 当前为**未签名试用包**，Windows SmartScreen 可能提示「未知发布者」，确认来源后可点「更多信息 → 仍要运行」。
 
-> 说明：安装包（约 146 MB）与绿色包（约 220 MB）超过 GitHub 单文件 100 MB 限制，因此**不放进本源码仓库**，请通过发布渠道获取或按 2.3 自行构建。
+> 说明：安装包（约 146 MB）与绿色包（约 220 MB）超过 GitHub 仓库单文件 100 MB 限制，已作为本仓库 **Releases v1.3.0** 附件发布，直接下载：
+> - https://github.com/starsh0ne/writen-assist/releases/download/v1.3.0/AIWrittenTestAssist-1.3.0-Setup.exe
+> - https://github.com/starsh0ne/writen-assist/releases/download/v1.3.0/AIWrittenTestAssist-1.3.0-portable.zip
+>
+> 也可按 2.3 从源码自行构建。
 
 ### 2.2 源码运行（开发调试）
 
