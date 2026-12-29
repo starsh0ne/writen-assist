@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 笔试助手 - 答案</title>
+<link rel="stylesheet" href="katex.min.css">
+<style>
+  :root { color-scheme: light; }
+  /* html 根元素默认白底会挡住窗口透视，必须显式透明 */
+  html { background: transparent; }
+  body {
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    margin: 0; padding: 14px 18px 24px; color: #1f2933; background: rgba(206, 211, 217, 0.5);
+    font-size: 14px; line-height: 1.6;
+  }
+  /* 内容卡去白底：transparent 让 body 的中灰 0.5 成为全窗口统一背景，透视最干净 */
+  .meta, .section-title, #content, #answer, #explanation {
+    background: transparent; border-radius: 6px;
+  }
+  .meta { padding: 10px 12px 8px; }
+  #content, #answer, #explanation { padding: 4px 12px; }
+  .meta { border-bottom: 1px solid #e4e9f0; padding-bottom: 8px; margin-bottom: 12px; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: #52606d; }
+  .meta strong, #f-number, #f-type { color: #102a43; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px;
+           color: #1f2933; background: rgba(245,247,250,0.55); border: 1px solid #dfe6ee; }
+  .badge.success { color: #137333; background: #e6f7ee; }
+  .badge.failed { color: #b3261e; background: #fdecea; }
+  .badge.pending { color: #b06000; background: #fff4e5; }
+  .badge.quota_exhausted { color: #a83200; background: #ffe0b2; border-color: #ffb74d; font-weight: 700; }
+  .badge.duplicate { color: #3949ab; background: #eef2ff; }
+  h1, h2, h3 { color: #102a43; margin: 14px 0 6px; }
+  a { color: #185fa5; }
+  pre {
+    background: rgba(245,247,250,0.55); border: 1px solid #dfe6ee; border-radius: 6px;
+    padding: 10px 12px; overflow-x: auto; white-space: pre;
+    font-family: Consolas, "Courier New", monospace; font-size: 13px; line-height: 1.45;
+    color: #1f2933;
+  }
+  code { font-family: Consolas, "Courier New", monospace; background: rgba(245,247,250,0.55);
+         padding: 1px 4px; border-radius: 3px; color: #1f2933; }
+  pre code { background: transparent; padding: 0; }
+  table { border-collapse: collapse; margin: 8px 0; }
+  th, td { border: 1px solid #d9e2ec; padding: 5px 10px; color: #1f2933; }
+  th { background: rgba(245,247,250,0.55); }
+  blockquote { border-left: 3px solid #d9e2ec; margin: 8px 0; padding-left: 10px; color: #52606d; }
+  .section-title { font-weight: 700; color: #243b53; margin: 16px 0 4px;
+                   border-left: 4px solid #3b82f6; padding-left: 8px; }
+  .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+  /* 放在末尾确保覆盖 katex.min.css 自带的文字颜色 */
+  .katex, .katex-display { color: #1f2933; }
+</style>
+<script src="marked.min.js"></script>
+<script src="katex.min.js"></script>
+<script src="auto-render.min.js"></script>
+</head>
+<body>
+<div class="meta">
+  <div class="meta-row">
+    <span>题号：<strong id="f-number"></strong></span>
+    <span>题型：<strong id="f-type"></strong></span>
+    <span>状态：<span id="f-status" class="badge"></span></span>
+    <span id="f-dup"></span>
+  </div>
+  <div class="meta-row">
+    <span>截图时间：<span id="f-shot"></span></span>
+    <span>完成时间：<span id="f-done"></span></span>
+  </div>
+</div>
+<div class="section-title">题目内容</div>
+<div id="content"></div>
+<div class="section-title">答案</div>
+<div id="answer"></div>
+<div class="section-title">解析</div>
+<div id="explanation"></div>
+<script id="payload" type="application/json">__PAYLOAD__</script>
+<script>
+(function () {
+  "use strict";
+  var payload = { number: "", question_type: "", answer: "", explanation: "",
+                  status: "", screenshot_time: "", ai_complete_time: "",
+                  content: "", screen_number: null, is_duplicate: false,
+                  repeat_count: 0, uncertain_flag: 0 };
+  try {
+    var node = document.getElementById("payload");
+    if (node && node.textContent.trim()) {
+      payload = JSON.parse(node.textContent);
+    }
+  } catch (e) { /* 载荷损坏时展示空内容，不执行任何动态代码 */ }
+
+  function text(id, value) {
+    var el = document.getElementById(id);
+    if (el) { el.textContent = value === null || value === undefined ? "" : String(value); }
+  }
+  var typeNames = { choice: "选择题", judgment: "判断题", question: "问答题",
+                    programming: "编程题", unknown: "未知题型" };
+  var statusNames = { success: "成功", failed: "失败", pending: "待确认",
+                      quota_exhausted: "额度耗尽" };
+  text("f-number", payload.number || "—");
+  text("f-type", typeNames[payload.question_type] || payload.question_type || "未知题型");
+  var statusEl = document.getElementById("f-status");
+  if (statusEl) {
+    var st = payload.status || "success";
+    statusEl.textContent = statusNames[st] || st;
+    var knownStatuses = ["success", "failed", "pending", "quota_exhausted"];
+    statusEl.className = "badge " + (knownStatuses.indexOf(st) >= 0 ? st : "pending");
+  }
+  text("f-shot", payload.screenshot_time || "—");
+  text("f-done", payload.ai_complete_time || "—");
+  if (payload.is_duplicate) {
+    var dup = document.getElementById("f-dup");
+    if (dup) { dup.textContent = "重复题 ×" + (payload.repeat_count || 1); dup.className = "badge duplicate"; }
+  }
+
+  // 禁用 Markdown 中的原始 HTML，防止 XSS；动态元数据一律使用 textContent
+  function escapeAttr(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  // 链接/图片协议白名单：仅 http/https/mailto、常见位图 data URL、
+  // 协议相对地址（//host）、相对路径与锚点。返回 null 表示拦截。
+  function safeUrl(href) {
+    var raw = String(href == null ? "" : href).trim();
+    if (!raw) { return ""; }
+    var normalized = raw.replace(/[\u0000-\u001f\u007f]/g, "").toLowerCase();
+    var match = normalized.match(/^([a-z][a-z0-9+.-]*):/);
+    if (match) {
+      var scheme = match[1];
+      if (scheme === "http" || scheme === "https" || scheme === "mailto") { return raw; }
+      if (scheme === "data" && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(normalized)) { return raw; }
+      return null;
+    }
+    return raw; // //host、相对路径、#锚点
+  }
+  var renderer = new marked.Renderer();
+  if (typeof renderer.html === "function") { renderer.html = function () { return ""; }; }
+  if (typeof renderer.link === "function") {
+    renderer.link = function (href, title, text) {
+      var safe = safeUrl(href);
+      if (safe === null) { return '<span class="blocked-link">' + String(text || "") + '</span>'; }
+      var attrs = ' href="' + escapeAttr(safe) + '" target="_blank" rel="noopener noreferrer"';
+      if (title) { attrs += ' title="' + escapeAttr(title) + '"'; }
+      return '<a' + attrs + '>' + String(text || "") + '</a>';
+    };
+  }
+  if (typeof renderer.image === "function") {
+    renderer.image = function (href, title, text) {
+      var safe = safeUrl(href);
+      if (safe === null) { return '<span class="blocked-image">[图片链接已拦截]</span>'; }
+      var attrs = ' src="' + escapeAttr(safe) + '" alt="' + escapeAttr(text || "") + '"';
+      if (title) { attrs += ' title="' + escapeAttr(title) + '"'; }
+      return '<img' + attrs + '>';
+    };
+  }
+  marked.setOptions({ renderer: renderer, gfm: true, breaks: true });
+
+  // 二次防御：marked 的自动链接等路径也做协议校验
+  function sanitizeLinks(root) {
+    var nodes = root.querySelectorAll("a, img");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var isLink = el.tagName === "A";
+      var attr = isLink ? "href" : "src";
+      var value = el.getAttribute(attr);
+      if (value && safeUrl(value) === null) {
+        el.removeAttribute(attr);
+        el.setAttribute("data-blocked", "1");
+      }
+    }
+  }
+
+  // 编程题答案常为无围栏裸代码（真实 DeepSeek 实测即如此）。
+  // marked 会把裸文本当普通段落，HTML 折叠前导空格与换行 → 缩进全丢。
+  // 因此编程题答案若不含代码围栏，自动包裹为 ```python 代码块以保留缩进。
+  function wrapBareCode(source) {
+    var text = source ? String(source) : "";
+    if (payload.question_type !== "programming") { return text; }
+    var trimmed = text.trim();
+    if (!trimmed || trimmed.indexOf("```") !== -1) { return text; }
+    return "```python\n" + text + "\n```";
+  }
+  function renderMarkdown(id, source, wrapCode) {
+    var el = document.getElementById(id);
+    if (!el) { return; }
+    var md = wrapCode ? wrapBareCode(source) : (source ? String(source) : "");
+    el.innerHTML = marked.parse(md);
+    sanitizeLinks(el);
+  }
+  renderMarkdown("content", payload.content, false);
+  renderMarkdown("answer", payload.answer, true);
+  renderMarkdown("explanation", payload.explanation, false);
+
+  if (typeof renderMathInElement === "function") {
+    renderMathInElement(document.body, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "$", right: "$", display: false }
+      ],
+      throwOnError: false
+    });
+  }
+})();
+</script>
+</body>
+</html>

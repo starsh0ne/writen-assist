@@ -1,0 +1,47 @@
+# Cloudflare Tunnel (D-01 main deployment) - configuration template
+# Replace ALL placeholders before use; do NOT commit real IDs, paths, domains, keys or tokens.
+#   <TUNNEL_ID_OR_NAME>           -> tunnel UUID or name created by `cloudflared tunnel create`
+#   <PATH_TO_CREDENTIALS_JSON>    -> absolute path of the tunnel credentials .json file
+#   example.yourdomain.com        -> your own hostname routed to this tunnel
+#
+# Security notes (FR-01 / FR-02):
+#   * Cloudflare edge terminates TLS (TLS 1.2+); this host opens NO inbound port and needs
+#     no port forwarding. The local server STILL binds only 127.0.0.1:29371 (启动服务端.bat);
+#     never change --host to 0.0.0.0 and never publish port 29371.
+#   * Set SERVER_NO_BROWSER=1 in server.env so starting the server does not auto-open
+#     the local management page.
+#   * X-Admin-Token MUST NEVER travel through this tunnel. /admin, /admin/keys,
+#     /admin/keys/revoke and all other paths fall through to http_status:404 below.
+#     The server additionally rejects any /admin* request carrying a Cloudflare edge header
+#     (Cf-Ray) as defense in depth.
+#   * Enable "Always Use HTTPS" in the Cloudflare dashboard: public entry allows HTTPS only,
+#     so X-License-Key and /v1/auth/verify bodies are never sent in cleartext HTTP.
+#   * cloudflared ingress `path` is an UNANCHORED Go regular expression, NOT a glob.
+#     Always anchor with ^ and $: `/v1/*` would also match `/admin/v1/keys`.
+#   * cloudflared ingress does NOT support request/response header modifiers. To strip
+#     Server / X-Powered-By responses, configure Cloudflare Dashboard > Rules > Transform Rules
+#     (or rely on Cloudflare edge replacing Server). Verify with `curl -I`.
+#   * Request body size limit and read timeout are enforced by the server / upstream;
+#     validate actual screenshot payload size and SERVER_TIMEOUT (default 60s) on the live link.
+#   * 20m / 75s in the optional Caddy/Nginx templates are suggested initial values only.
+
+tunnel: <TUNNEL_ID_OR_NAME>
+credentials-file: <PATH_TO_CREDENTIALS_JSON>
+
+ingress:
+  # 1) Whitelist: health check only (anchored regex)
+  - hostname: example.yourdomain.com
+    path: ^/health$
+    service: http://127.0.0.1:29371
+
+  # 2) Whitelist: business API only (anchored regex)
+  - hostname: example.yourdomain.com
+    path: ^/v1/.*$
+    service: http://127.0.0.1:29371
+
+  # 3) Hostname fallback: deny /admin, /admin/keys, /admin/keys/revoke and any other path
+  - hostname: example.yourdomain.com
+    service: http_status:404
+
+  # 4) Global fallback: deny all other hostnames/paths (cloudflared requires a catch-all)
+  - service: http_status:404

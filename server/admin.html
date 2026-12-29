@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>授权密钥管理</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #182031;
+    --panel-2: #212c42;
+    --line: #2e3b55;
+    --text: #e6ecf7;
+    --muted: #97a4bd;
+    --accent: #5b8cff;
+    --ok: #3ecf8e;
+    --warn: #ffb020;
+    --danger: #ff5c5c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+  header h1 { margin: 0 0 6px; font-size: 26px; }
+  .notice {
+    display: inline-block;
+    background: rgba(255, 92, 92, .12);
+    border: 1px solid rgba(255, 92, 92, .45);
+    color: var(--danger);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  section {
+    margin-top: 24px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  h2 { margin: 0 0 16px; font-size: 18px; display: flex; align-items: center; gap: 12px; }
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 14px;
+    align-items: end;
+  }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+  input {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 9px 10px;
+    font-size: 14px;
+    width: 100%;
+  }
+  input:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 10px 18px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  button.ghost { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); padding: 6px 12px; }
+  button.danger { background: transparent; border: 1px solid var(--danger); color: var(--danger); padding: 4px 10px; font-size: 12px; }
+  .result {
+    margin-top: 16px;
+    background: rgba(62, 207, 142, .08);
+    border: 1px solid var(--ok);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .result.hidden { display: none; }
+  .result .key {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 15px;
+    word-break: break-all;
+    background: var(--panel-2);
+    padding: 10px 12px;
+    border-radius: 6px;
+    margin: 8px 0;
+    user-select: all;
+  }
+  .result .warn-text { color: var(--danger); font-weight: bold; font-size: 13px; }
+  .result .meta { color: var(--muted); font-size: 12px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 980px; }
+  th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; }
+  tbody tr:hover { background: var(--panel-2); }
+  .tag { padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+  .st-active { background: rgba(62,207,142,.15); color: var(--ok); }
+  .st-expired, .st-revoked { background: rgba(151,164,189,.15); color: var(--muted); }
+  .st-quota_exhausted, .st-token_quota_exhausted { background: rgba(255,176,32,.15); color: var(--warn); }
+  .st-frozen { background: rgba(255,76,96,.18); color: var(--danger); }
+  .prefix { font-family: Consolas, monospace; color: var(--accent); }
+  .empty { color: var(--muted); text-align: center; padding: 24px 0; }
+  .err { color: var(--danger); font-size: 13px; margin-top: 10px; }
+  .ok-msg { color: var(--ok); font-size: 13px; margin-top: 10px; }
+  .lifecycle-note { display: block; margin-top: 8px; color: var(--muted); font-size: 13px; }
+  button.ghost + button.danger { margin-left: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>授权密钥管理</h1>
+    <span class="notice">仅限本机使用，请勿对外暴露该页面</span>
+    <span class="lifecycle-note">次数或 Token 用尽后 30 天自动删除；续费后恢复可用；删除后密钥立即失效且不可恢复。授权查询每密钥每小时限 10 次，超限警告 3 次后自动冻结；冻结后提示 3 次并停止响应，可在此页解冻。</span>
+  </header>
+
+  <section>
+    <h2>管理令牌</h2>
+    <div class="form-grid">
+      <label>管理令牌（server.env 中的 SERVER_ADMIN_TOKEN）
+        <input type="password" id="adminToken" autocomplete="off" placeholder="请输入管理令牌">
+      </label>
+      <button type="button" id="saveTokenBtn">保存并验证</button>
+    </div>
+    <div id="authStatus" class="ok-msg"></div>
+    <div id="authError" class="err"></div>
+  </section>
+
+  <section>
+    <h2>签发新密钥</h2>
+    <form id="issueForm" class="form-grid">
+      <label>标签（必填）
+        <input type="text" name="label" placeholder="例如 client-01" required>
+      </label>
+      <label>有效天数
+        <input type="number" name="days" value="7" min="1" step="1" required>
+      </label>
+      <label>调用次数额度
+        <input type="number" name="quota" value="1000" min="1" step="1" required>
+      </label>
+      <label>Token 额度（0=不限）
+        <input type="number" name="token_quota" value="0" min="0" step="1" required>
+      </label>
+      <button type="submit">签发密钥</button>
+    </form>
+    <div id="issueError" class="err"></div>
+    <div id="result" class="result hidden"></div>
+  </section>
+
+  <section>
+    <h2>历史密钥
+      <button type="button" id="refreshBtn" class="ghost">刷新</button>
+    </h2>
+    <div id="listError" class="err"></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>标签</th>
+            <th>Key前缀</th>
+            <th>签发时间</th>
+            <th>过期时间</th>
+            <th>用尽时间</th>
+            <th>状态</th>
+            <th>次数(used/quota)</th>
+            <th>Token(used/quota)</th>
+            <th>剩余次数</th>
+            <th>剩余Token</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="keysBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STATUS_TEXT = {
+    active: "有效",
+    expired: "已过期",
+    revoked: "已撤销",
+    frozen: "已冻结",
+    quota_exhausted: "次数用尽",
+    token_quota_exhausted: "Token用尽"
+  };
+
+  var TOKEN_STORAGE_KEY = "server_admin_token";
+  var TOKEN_ERR_MSG = "管理令牌无效或未配置，请在 server.env 设置 SERVER_ADMIN_TOKEN 后重启服务端";
+
+  function getToken() {
+    try { return sessionStorage.getItem(TOKEN_STORAGE_KEY) || ""; }
+    catch (e) { return ""; }
+  }
+
+  function setToken(token) {
+    try {
+      if (token) sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+      else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    } catch (e) { /* 浏览器禁止会话存储时忽略 */ }
+  }
+
+  function adminHeaders(extra) {
+    var headers = Object.assign({}, extra || {});
+    var token = getToken();
+    if (token) headers["X-Admin-Token"] = token;
+    return headers;
+  }
+
+  function parseAdminResponse(resp, errBox, fallback) {
+    return resp.json().catch(function () { return {}; }).then(function (data) {
+      if (resp.status === 401) {
+        errBox.textContent = TOKEN_ERR_MSG;
+        throw new Error(TOKEN_ERR_MSG);
+      }
+      if (!resp.ok) {
+        var msg = (data && typeof data.detail === "string")
+          ? data.detail : (fallback + "（HTTP " + resp.status + "）");
+        errBox.textContent = msg;
+        throw new Error(msg);
+      }
+      return data;
+    });
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return "-";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleString("zh-CN", { hour12: false });
+  }
+
+  function fmtTokenUsed(k) {
+    if (k.token_quota === 0) return "不限（已用 " + k.tokens_used + "）";
+    return k.tokens_used + " / " + k.token_quota;
+  }
+
+  function fmtTokenRemaining(k) {
+    return k.token_quota === 0 ? "不限" : String(k.token_remaining);
+  }
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function renderKeys(keys) {
+    var body = document.getElementById("keysBody");
+    body.textContent = "";
+    if (!keys || keys.length === 0) {
+      var tr = document.createElement("tr");
+      var td = el("td", "empty", "暂无签发记录");
+      td.colSpan = 11;
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    keys.forEach(function (k) {
+      var tr = document.createElement("tr");
+      tr.appendChild(el("td", "", k.label || "-"));
+      tr.appendChild(el("td", "prefix", k.key_prefix));
+      tr.appendChild(el("td", "", fmtTime(k.issued_at)));
+      tr.appendChild(el("td", "", fmtTime(k.expires_at)));
+      tr.appendChild(el("td", "", k.exhausted_at
+        ? fmtTime(k.exhausted_at) + "（满30天删除）" : "-"));
+
+      var statusTd = document.createElement("td");
+      statusTd.appendChild(el("span", "tag st-" + k.status, STATUS_TEXT[k.status] || k.status));
+      tr.appendChild(statusTd);
+
+      tr.appendChild(el("td", "", k.used + " / " + k.quota));
+      tr.appendChild(el("td", "", fmtTokenUsed(k)));
+      tr.appendChild(el("td", "", k.remaining));
+      tr.appendChild(el("td", "", fmtTokenRemaining(k)));
+
+      var opTd = document.createElement("td");
+      var renewBtn = el("button", "ghost", "续费");
+      renewBtn.type = "button";
+      renewBtn.addEventListener("click", function () {
+        renewKey(k.key_prefix);
+      });
+      var freezeBtn = el("button", "ghost", k.frozen ? "解冻" : "冻结");
+      freezeBtn.type = "button";
+      freezeBtn.addEventListener("click", function () {
+        setFrozen(k.key_prefix, !k.frozen);
+      });
+      var deleteBtn = el("button", "danger", "删除");
+      deleteBtn.type = "button";
+      deleteBtn.addEventListener("click", function () {
+        deleteKey(k.key_prefix);
+      });
+      opTd.appendChild(renewBtn);
+      opTd.appendChild(freezeBtn);
+      opTd.appendChild(deleteBtn);
+      tr.appendChild(opTd);
+      body.appendChild(tr);
+    });
+  }
+
+  function loadKeys() {
+    var errBox = document.getElementById("listError");
+    errBox.textContent = "";
+    fetch("/admin/keys", { method: "GET", headers: adminHeaders() })
+      .then(function (resp) { return parseAdminResponse(resp, errBox, "加载失败"); })
+      .then(function (data) { renderKeys(data.keys); })
+      .catch(function () { /* 错误已在 errBox 显示 */ });
+  }
+
+  function deleteKey(prefix) {
+    if (!window.confirm("确定要删除前缀为 " + prefix + " 的密钥吗？删除后该密钥立即失效且不可恢复。")) return;
+    var errBox = document.getElementById("listError");
+    errBox.textContent = "";
+    fetch("/admin/keys/delete", {
+      method: "POST",
+      headers: adminHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ key_prefix: prefix })
+    })
+      .then(function (resp) { return parseAdminResponse(resp, errBox, "删除失败"); })
+      .then(function () { loadKeys(); })
+      .catch(function () { /* 错误已在 errBox 显示 */ });
+  }
+
+  function renewKey(prefix) {
+    var errBox = document.getElementById("listError");
+    errBox.textContent = "";
+    var quotaRaw = window.prompt("为前缀 " + prefix + " 的密钥增加次数额度（1..10000000）：", "100");
+    if (quotaRaw === null) return;
+    var tokenRaw = window.prompt("增加 Token 额度（0=不变，0..1000000000000）：", "0");
+    if (tokenRaw === null) return;
+    var addQuota = Number(quotaRaw.trim());
+    var addTokenQuota = Number(tokenRaw.trim());
+    if (!Number.isInteger(addQuota) || addQuota < 1 || addQuota > 10000000 ||
+        !Number.isInteger(addTokenQuota) || addTokenQuota < 0 ||
+        addTokenQuota > 1000000000000) {
+      errBox.textContent = "参数不合法：增加次数额度 1..10000000，增加 Token 额度 0..1000000000000";
+      return;
+    }
+    fetch("/admin/keys/renew", {
+      method: "POST",
+      headers: adminHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        key_prefix: prefix,
+        add_quota: addQuota,
+        add_token_quota: addTokenQuota
+      })
+    })
+      .then(function (resp) { return parseAdminResponse(resp, errBox, "续费失败"); })
+      .then(function () { loadKeys(); })
+      .catch(function () { /* 错误已在 errBox 显示 */ });
+  }
+
+  function setFrozen(prefix, freeze) {
+    var errBox = document.getElementById("listError");
+    errBox.textContent = "";
+    var action = freeze ? "冻结" : "解冻";
+    if (freeze && !window.confirm("确定要冻结前缀为 " + prefix + " 的密钥吗？冻结后该密钥请求将被拒绝。")) return;
+    var endpoint = freeze ? "/admin/keys/freeze" : "/admin/keys/unfreeze";
+    fetch(endpoint, {
+      method: "POST",
+      headers: adminHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ key_prefix: prefix })
+    })
+      .then(function (resp) { return parseAdminResponse(resp, errBox, action + "失败"); })
+      .then(function () { loadKeys(); })
+      .catch(function () { /* 错误已在 errBox 显示 */ });
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(function () { fallbackCopy(text); });
+    } else {
+      fallbackCopy(text);
+    }
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch (e) { /* ignore */ }
+    document.body.removeChild(ta);
+  }
+
+  function showResult(data) {
+    var box = document.getElementById("result");
+    box.textContent = "";
+    box.classList.remove("hidden");
+    box.appendChild(el("div", "", "签发成功：" + (data.label || "")));
+
+    var keyBox = el("div", "key", data.license_key);
+    box.appendChild(keyBox);
+
+    var copyBtn = el("button", "ghost", "复制");
+    copyBtn.type = "button";
+    copyBtn.addEventListener("click", function () { copyText(data.license_key); });
+    box.appendChild(copyBtn);
+
+    box.appendChild(el("div", "warn-text", "仅显示这一次，请立即复制保存！"));
+    box.appendChild(el("div", "meta",
+      "Key前缀：" + data.key_prefix +
+      "　过期时间：" + fmtTime(data.expires_at) +
+      "　次数额度：" + data.quota +
+      "　Token额度：" + (data.token_quota === 0 ? "不限" : data.token_quota)));
+  }
+
+  document.getElementById("issueForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var form = e.currentTarget;
+    var errBox = document.getElementById("issueError");
+    errBox.textContent = "";
+    var payload = {
+      label: form.label.value.trim(),
+      days: Number(form.days.value),
+      quota: Number(form.quota.value),
+      token_quota: Number(form.token_quota.value)
+    };
+    if (!payload.label) { errBox.textContent = "请填写标签"; return; }
+    if (!Number.isInteger(payload.days) || payload.days < 1 ||
+        !Number.isInteger(payload.quota) || payload.quota < 1 ||
+        !Number.isInteger(payload.token_quota) || payload.token_quota < 0) {
+      errBox.textContent = "参数不合法：天数≥1，次数≥1，Token额度≥0";
+      return;
+    }
+    fetch("/admin/keys", {
+      method: "POST",
+      headers: adminHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload)
+    })
+      .then(function (resp) { return parseAdminResponse(resp, errBox, "签发失败"); })
+      .then(function (data) {
+        showResult(data);
+        form.reset();
+        form.days.value = 7;
+        form.quota.value = 1000;
+        form.token_quota.value = 0;
+        loadKeys();
+      })
+      .catch(function () { /* 错误已在 errBox 显示 */ });
+  });
+
+  document.getElementById("saveTokenBtn").addEventListener("click", function () {
+    var input = document.getElementById("adminToken");
+    var errBox = document.getElementById("authError");
+    var statusBox = document.getElementById("authStatus");
+    errBox.textContent = "";
+    statusBox.textContent = "";
+    var token = input.value.trim();
+    setToken(token);
+    fetch("/admin/keys", { method: "GET", headers: adminHeaders() })
+      .then(function (resp) { return parseAdminResponse(resp, errBox, "验证失败"); })
+      .then(function (data) {
+        statusBox.textContent = "验证成功，令牌已保存到本次会话";
+        renderKeys(data.keys);
+      })
+      .catch(function () { /* 错误已在 errBox 显示 */ });
+  });
+
+  document.getElementById("refreshBtn").addEventListener("click", loadKeys);
+  var savedToken = getToken();
+  if (savedToken) document.getElementById("adminToken").value = savedToken;
+  loadKeys();
+})();
+</script>
+</body>
+</html>
