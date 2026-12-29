@@ -133,5 +133,5 @@ python deploy/build_release.py --service-url https://api.wta-t01.loc.cc --out-di
 - 当前为未签名试用包，正式 Authenticode 签名与稳定域名待发布方凭据就绪后提供。
 - 服务端由提供方本机运行并签发密钥；客户端需联网访问公网 HTTPS 服务地址，服务不可用时会明确提示「无法连接服务端」或「服务端繁忙，请稍后重试。」。
 - 仅支持 Windows 10 / 11 桌面端。
-
+试用密钥：sk-4CFlKEeJkudhBWwTAnGBfX5XxkdXYEY_
 领取免费试用密钥+V：kj970usd，请备注来意。
